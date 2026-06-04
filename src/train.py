@@ -32,6 +32,10 @@ from sklearn.metrics import (classification_report, confusion_matrix,
                              accuracy_score, f1_score, roc_auc_score)
 from sklearn.preprocessing import label_binarize
 
+# Sử lý mất cân bằng dữ liệu 
+from sklearn.utils.class_weight import compute_class_weight
+
+
 # Local
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -137,7 +141,8 @@ def build_lstm(input_dim: int) -> keras.Model:
 
 def train_model(model: keras.Model,
                 X_train, y_train, X_val, y_val,
-                save_path: str):
+                save_path: str,
+                class_weights=None):
     model.compile(
         optimizer=keras.optimizers.Adam(LR),
         loss="sparse_categorical_crossentropy",
@@ -158,13 +163,15 @@ def train_model(model: keras.Model,
 
     t0 = time.time()
     hist = model.fit(
-        X_train, y_train,
-        validation_data=(X_val, y_val),
-        epochs=EPOCHS,
-        batch_size=BATCH_SIZE,
-        callbacks=cb_list,
-        verbose=1,
+    X_train, y_train,
+    validation_data=(X_val, y_val),
+    epochs=EPOCHS,
+    batch_size=BATCH_SIZE,
+    callbacks=cb_list,
+    class_weight=class_weights,
+    verbose=1,
     )
+
     train_time = time.time() - t0
     print(f"  ⏱  Thời gian huấn luyện: {train_time:.1f}s")
     return hist, train_time
@@ -479,6 +486,22 @@ def main():
     input_dim = X_train.shape[1]
     print(f"  Số đặc trưng: {input_dim}")
 
+    # sử lý mất cân bằng dữ liệu
+    # ===== CLASS WEIGHT =====
+    classes = np.unique(y_train)
+
+    weights = compute_class_weight(
+        class_weight="balanced",
+        classes=classes,
+        y=y_train
+    )
+
+    class_weights = dict(zip(classes, weights))
+
+    print("\nClass Weights:")
+    print(class_weights)
+
+
     # Phân phối lớp
     plot_class_distribution(y_train, y_val, y_test)
 
@@ -489,8 +512,14 @@ def main():
 
     print("\n[ANN] Đang huấn luyện …")
     ann_hist, ann_time = train_model(
-        ann, X_train, y_train, X_val, y_val,
-        save_path=os.path.join(MODEL_DIR, "ann_model.keras"))
+    ann,
+    X_train,
+    y_train,
+    X_val,
+    y_val,
+    save_path=os.path.join(MODEL_DIR, "ann_model.keras"),
+    class_weights=class_weights
+    )
 
     # ── Huấn luyện LSTM ──────────────────────────────────────────────────────
     print("\n[LSTM] Đang xây dựng mô hình …")
@@ -499,8 +528,14 @@ def main():
 
     print("\n[LSTM] Đang huấn luyện …")
     lstm_hist, lstm_time = train_model(
-        lstm, X_train, y_train, X_val, y_val,
-        save_path=os.path.join(MODEL_DIR, "lstm_model.keras"))
+    lstm,
+    X_train,
+    y_train,
+    X_val,
+    y_val,
+    save_path=os.path.join(MODEL_DIR, "lstm_model.keras"),
+    class_weights=class_weights
+    )
 
     # ── Đánh giá ─────────────────────────────────────────────────────────────
     print("\n[Eval] Đánh giá trên tập test …")
@@ -543,7 +578,7 @@ def main():
     with open(os.path.join(RESULTS_DIR, "training_history.json"), "w") as f:
         json.dump(history_data, f, indent=2)
 
-    print("\n✅ Hoàn tất!  Xem kết quả tại thư mục: results/")
+    print("\nHoàn tất!  Xem kết quả tại thư mục: results/")
 
 
 if __name__ == "__main__":

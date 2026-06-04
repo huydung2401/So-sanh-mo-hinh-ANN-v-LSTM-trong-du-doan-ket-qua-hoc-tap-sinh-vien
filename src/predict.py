@@ -66,9 +66,14 @@ def preprocess_input(df_raw: pd.DataFrame) -> np.ndarray:
             df[col] = pd.factorize(df[col].astype(str))[0]
 
     # 3. Load feature_names từ training
-    feat_path = os.path.join(PROC_DIR, "feature_names.pkl")
-    if os.path.exists(feat_path):
-        feature_names = joblib.load(feat_path)
+
+    feat_npy = os.path.join(PROC_DIR, "feature_names.npy")
+
+    if os.path.exists(feat_npy):
+        feature_names = np.load(
+            feat_npy,
+            allow_pickle=True
+        ).tolist()
     else:
         feature_names = NUM_COLS + BINARY_COLS + CAT_COLS
 
@@ -160,7 +165,7 @@ def predict_all(df_raw: pd.DataFrame) -> pd.DataFrame:
 
     if "ann_pred" in result.columns and "lstm_pred" in result.columns:
         result["agreement"] = result["ann_pred"] == result["lstm_pred"]
-        result["agreement"] = result["agreement"].map({True: "✅ Đồng ý", False: "⚠️ Khác nhau"})
+        result["agreement"] = result["agreement"].map({True: "Đồng ý", False: "Khác nhau"})
 
     return result
 
@@ -265,14 +270,14 @@ def run_streamlit():
             "📊 So sánh ANN vs LSTM",
         ])
         st.divider()
-        st.caption("📌 Cần có model đã train")
+        st.caption("Cần có model đã train")
         st.caption("Chạy: `python src/train.py`")
 
         # Kiểm tra model
         ann_ok  = os.path.exists(os.path.join(MODEL_DIR, "ann_model.keras"))
         lstm_ok = os.path.exists(os.path.join(MODEL_DIR, "lstm_model.keras"))
-        st.markdown(f"**ANN model:** {'✅' if ann_ok else '❌ chưa có'}")
-        st.markdown(f"**LSTM model:** {'✅' if lstm_ok else '❌ chưa có'}")
+        st.markdown(f"**ANN model:** {'Đã tải' if ann_ok else 'Chưa có'}")
+        st.markdown(f"**LSTM model:** {'Đã tải' if lstm_ok else 'Chưa có'}")
 
     # ══════════════════════════════════════════════════════════════════════════
     # TRANG 1 — DỰ ĐOÁN CSV
@@ -317,20 +322,20 @@ def run_streamlit():
 
         if uploaded:
             df_raw = pd.read_csv(uploaded)
-            st.success(f"✅ Đọc được **{len(df_raw)} sinh viên** — {df_raw.shape[1]} cột")
+            st.success(f"Đọc được **{len(df_raw)} sinh viên** — {df_raw.shape[1]} cột")
 
             with st.expander("👁 Xem dữ liệu đầu vào"):
                 st.dataframe(df_raw.head(10), use_container_width=True)
 
-            if st.button("🚀 Bắt đầu dự đoán", type="primary", use_container_width=True):
+            if st.button("Bắt đầu dự đoán", type="primary", use_container_width=True):
                 with st.spinner("Đang dự đoán..."):
                     result = predict_all(df_raw)
 
-                st.success("✅ Dự đoán hoàn tất!")
+                st.success("Dự đoán hoàn tất!")
                 st.divider()
 
                 # ── Tóm tắt kết quả ──────────────────────────────────────────
-                st.subheader("📋 Kết quả dự đoán")
+                st.subheader("Kết quả dự đoán")
 
                 # Hiển thị cột quan trọng
                 display_cols = []
@@ -362,7 +367,7 @@ def run_streamlit():
 
                 # ── Thống kê ─────────────────────────────────────────────────
                 st.divider()
-                st.subheader("📊 Thống kê tổng hợp")
+                st.subheader("Thống kê tổng hợp")
 
                 col1, col2, col3 = st.columns(3)
                 if "ann_label" in result.columns:
@@ -371,7 +376,7 @@ def run_streamlit():
                         st.markdown("**ANN — Phân phối dự đoán**")
                         for cls, cnt in ann_dist.items():
                             pct = cnt/len(result)*100
-                            icon = "❌" if "Fail" in cls else ("⚠️" if "Pass" in cls else "✅")
+                            icon = "" if "Fail" in cls else ("" if "Pass" in cls else "")
                             st.metric(f"{icon} {cls}", f"{cnt} SV", f"{pct:.1f}%")
 
                 if "lstm_label" in result.columns:
@@ -380,21 +385,21 @@ def run_streamlit():
                         st.markdown("**LSTM — Phân phối dự đoán**")
                         for cls, cnt in lstm_dist.items():
                             pct = cnt/len(result)*100
-                            icon = "❌" if "Fail" in cls else ("⚠️" if "Pass" in cls else "✅")
+                            icon = "" if "Fail" in cls else ("" if "Pass" in cls else "")
                             st.metric(f"{icon} {cls}", f"{cnt} SV", f"{pct:.1f}%")
 
                 if "agreement" in result.columns:
-                    agree_cnt  = (result["agreement"] == "✅ Đồng ý").sum()
+                    agree_cnt  = (result["agreement"] == "Đồng ý").sum()
                     agree_pct  = agree_cnt / len(result) * 100
                     with col3:
                         st.markdown("**Mức độ đồng thuận**")
-                        st.metric("✅ ANN = LSTM", f"{agree_cnt} SV", f"{agree_pct:.1f}%")
-                        st.metric("⚠️ ANN ≠ LSTM", f"{len(result)-agree_cnt} SV",
+                        st.metric("ANN = LSTM", f"{agree_cnt} SV", f"{agree_pct:.1f}%")
+                        st.metric("ANN ≠ LSTM", f"{len(result)-agree_cnt} SV",
                                   f"{100-agree_pct:.1f}%")
 
                 # ── Biểu đồ phân phối ────────────────────────────────────────
                 st.divider()
-                st.subheader("📈 Biểu đồ so sánh dự đoán ANN vs LSTM")
+                st.subheader("Biểu đồ so sánh dự đoán ANN vs LSTM")
 
                 fig, axes = plt.subplots(1, 2, figsize=(12, 4))
                 fig.patch.set_facecolor(BG)
@@ -442,7 +447,7 @@ def run_streamlit():
         st.divider()
 
         with st.form("student_form"):
-            st.subheader("📝 Thông tin học tập (quan trọng nhất)")
+            st.subheader("Thông tin học tập (quan trọng nhất)")
             c1, c2, c3 = st.columns(3)
             with c1:
                 G1 = st.slider("Điểm kỳ 1 (G1)", 0, 20, 11,
@@ -459,7 +464,7 @@ def run_streamlit():
                 absences  = st.slider("Số buổi vắng mặt", 0, 75, 4)
                 higher    = st.selectbox("Muốn học lên cao hơn?", ["yes","no"])
 
-            st.subheader("👨‍👩‍👧 Thông tin cá nhân & gia đình")
+            st.subheader("Thông tin cá nhân & gia đình")
             c4, c5, c6 = st.columns(3)
             with c4:
                 age     = st.slider("Tuổi", 15, 22, 16)
@@ -481,7 +486,7 @@ def run_streamlit():
                     format_func=lambda x: {"T":"Sống cùng","A":"Ly thân"}[x])
                 internet  = st.selectbox("Có internet ở nhà?", ["yes","no"])
 
-            st.subheader("🎯 Thông tin bổ sung")
+            st.subheader("Thông tin bổ sung")
             c7, c8, c9 = st.columns(3)
             with c7:
                 Mjob      = st.selectbox("Nghề mẹ",
@@ -510,7 +515,7 @@ def run_streamlit():
             romantic  = "no"
 
             submitted = st.form_submit_button(
-                "🔮 Dự đoán ngay", type="primary", use_container_width=True)
+                "Dự đoán ngay", type="primary", use_container_width=True)
 
         if submitted:
             student_data = pd.DataFrame([{
@@ -529,7 +534,7 @@ def run_streamlit():
                 result = predict_all(student_data)
 
             st.divider()
-            st.subheader("🎯 Kết quả dự đoán")
+            st.subheader("Kết quả dự đoán")
 
             col_ann, col_lstm = st.columns(2)
 
@@ -563,9 +568,9 @@ def run_streamlit():
                     # Xác suất từng lớp
                     st.markdown("**Xác suất từng lớp:**")
                     for cls_name, prob_col, c in [
-                        ("❌ Fail", f"{model_name}_prob_fail", "#E05C5C"),
-                        ("⚠️ Pass", f"{model_name}_prob_pass", "#F0A500"),
-                        ("✅ Good", f"{model_name}_prob_good", "#4CAF50"),
+                        ("Fail", f"{model_name}_prob_fail", "#E05C5C"),
+                        ("Pass", f"{model_name}_prob_pass", "#F0A500"),
+                        ("Good", f"{model_name}_prob_good", "#4CAF50"),
                     ]:
                         pct = result[prob_col].iloc[0]
                         st.markdown(f"{cls_name}: **{pct}%**")
@@ -575,13 +580,13 @@ def run_streamlit():
             if "agreement" in result.columns:
                 ag = result["agreement"].iloc[0]
                 if "Đồng ý" in ag:
-                    st.success(f"🤝 ANN và LSTM **đồng thuận**: {result['ann_label'].iloc[0]}")
+                    st.success(f"ANN và LSTM **đồng thuận**: {result['ann_label'].iloc[0]}")
                 else:
-                    st.warning(f"⚠️ ANN và LSTM **khác nhau** — ANN: {result['ann_label'].iloc[0]} | LSTM: {result['lstm_label'].iloc[0]}")
+                    st.warning(f"ANN và LSTM **khác nhau** — ANN: {result['ann_label'].iloc[0]} | LSTM: {result['lstm_label'].iloc[0]}")
 
             # Radar chart xác suất
             st.divider()
-            st.subheader("📊 So sánh xác suất ANN vs LSTM")
+            st.subheader("So sánh xác suất ANN vs LSTM")
             fig, ax = plt.subplots(figsize=(8, 4))
             fig.patch.set_facecolor(BG)
 
@@ -617,7 +622,7 @@ def run_streamlit():
     # TRANG 3 — SO SÁNH TRÊN FILE CSV
     # ══════════════════════════════════════════════════════════════════════════
     elif page == "📊 So sánh ANN vs LSTM":
-        st.title("📊 So sánh chi tiết ANN vs LSTM")
+        st.title("So sánh chi tiết ANN vs LSTM")
         st.markdown("""
         Upload CSV có cột **G3** (nhãn thật) để đánh giá chính xác cả 2 mô hình.
         Nếu không có G3, hệ thống vẫn so sánh dự đoán giữa 2 mô hình.
@@ -627,7 +632,7 @@ def run_streamlit():
 
         if uploaded2:
             df_raw = pd.read_csv(uploaded2)
-            st.success(f"✅ {len(df_raw)} sinh viên — {df_raw.shape[1]} cột")
+            st.success(f"{len(df_raw)} sinh viên — {df_raw.shape[1]} cột")
 
             with st.spinner("Đang phân tích..."):
                 result = predict_all(df_raw)
@@ -636,32 +641,41 @@ def run_streamlit():
 
             # ── Mức độ đồng thuận ──────────────────────────────────────────
             st.divider()
-            st.subheader("🤝 Mức độ đồng thuận ANN vs LSTM")
+            st.subheader("Mức độ đồng thuận ANN vs LSTM")
 
             if "agreement" in result.columns:
-                agree    = (result["agreement"] == "✅ Đồng ý").sum()
+                agree    = (result["agreement"] == "Đồng ý").sum()
                 disagree = len(result) - agree
 
                 col1, col2, col3 = st.columns(3)
                 col1.metric("Tổng sinh viên", len(result))
-                col2.metric("✅ Đồng thuận", agree,   f"{agree/len(result)*100:.1f}%")
-                col3.metric("⚠️ Khác nhau",  disagree, f"{disagree/len(result)*100:.1f}%")
+                col2.metric("Đồng thuận", agree,   f"{agree/len(result)*100:.1f}%")
+                col3.metric("Khác nhau",  disagree, f"{disagree/len(result)*100:.1f}%")
 
                 # Pie chart
-                fig, ax = plt.subplots(figsize=(5, 4))
+                fig, ax = plt.subplots(figsize=(2.5, 2.5))
                 fig.patch.set_facecolor(BG)
-                ax.pie([agree, disagree],
-                       labels=["Đồng thuận","Khác nhau"],
-                       colors=["#4CAF50","#E05C5C"],
-                       autopct="%1.1f%%", startangle=90,
-                       textprops={"color": TEXT})
-                ax.set_title("Tỉ lệ đồng thuận ANN vs LSTM", fontweight="bold")
+                ax.pie(
+                    [agree, disagree],
+                    labels=["Đồng thuận","Khác nhau"],
+                    colors=["#4CAF50","#E05C5C"],
+                    autopct="%1.1f%%",
+                    startangle=90,
+                    radius=0.55,
+                    textprops={"color": TEXT, "fontsize": 8}
+                )
+
+                ax.set_title(
+                    "Tỉ lệ đồng thuận ANN vs LSTM",
+                    fontsize=10,
+                    fontweight="bold"
+                )
                 st.pyplot(fig); plt.close()
 
             # ── Nếu có G3 → đánh giá accuracy ────────────────────────────
             if has_g3:
                 st.divider()
-                st.subheader("🎯 Độ chính xác so với nhãn thật (G3)")
+                st.subheader("Độ chính xác so với nhãn thật (G3)")
 
                 def g3_to_label(g3):
                     if g3 <= 9:   return "Fail (<10)"
@@ -679,7 +693,7 @@ def run_streamlit():
 
                 # Bảng so sánh sai/đúng
                 st.markdown("**Chi tiết các sinh viên ANN và LSTM dự đoán khác nhau:**")
-                diff = result[result["agreement"] == "⚠️ Khác nhau"] if "agreement" in result.columns else result
+                diff = result[result["agreement"] == "Khác nhau"] if "agreement" in result.columns else result
                 if len(diff) > 0:
                     show_cols = ["true_label","ann_label","lstm_label","ann_conf","lstm_conf"]
                     show_cols = [c for c in show_cols if c in diff.columns]
